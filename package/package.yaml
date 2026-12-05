@@ -1,0 +1,41 @@
+package:
+  name: qwerty2perkins
+  version: "1.0.0-1"
+  arch: armv7-3.2
+  abi: firmware
+  description: Fn+F3 then F12 in braille display mode turns the Mantis keyboard into a braille keyboard.
+  section: utils
+  maintainer: Andrey Yakuboy
+  license: MIT
+  url: https://github.com/Futyn-Maker/QWERTY2Perkins-Mantis
+  reboot-required: true
+  # The terminal's keyboard is the Mantis Q40's, and the library knows only the terminal
+  # of Braille Reader 2.6.0 build 5120.
+  policy: mantis
+  targets: [mantis-2.6.0]
+
+pipeline:
+  # The Makefile cross-compiles the preload library and checks what it imports.
+  - runs: make -C ..
+  - uses: install
+    with:
+      from: ../build/qwerty2perkins.so
+      to: /opt/lib/qwerty2perkins/qwerty2perkins.so
+      mode: "0755"
+  - uses: install
+    with:
+      from: boot-hook
+      to: /opt/lib/qwerty2perkins/boot-hook
+      mode: "0755"
+  - uses: install
+    with:
+      from: S61qwerty2perkins
+      to: /etc/init.d/S61qwerty2perkins
+      mode: "0755"
+  - uses: install
+    with:
+      from: ../LICENSE
+      to: /opt/share/licenses/qwerty2perkins/LICENSE
+
+test:
+  - runs: make -C .. test

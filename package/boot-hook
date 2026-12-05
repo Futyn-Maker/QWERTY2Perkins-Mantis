@@ -1,0 +1,49 @@
+#!/bin/sh
+# QWERTY2Perkins boot hook, run by /etc/init.d/S61qwerty2perkins.
+#
+# Runs the terminal with qwerty2perkins.so preloaded without changing the firmware on disk:
+# a wrapper in /run (tmpfs) is bind-mounted over /usr/bin/terminal and starts a copy of the
+# stock program. Booting without this hook, or after stop, is stock.
+lib=/opt/lib/qwerty2perkins/qwerty2perkins.so
+run=/run/qwerty2perkins
+target=/usr/bin/terminal
+# The terminal of Braille Reader 2.6.0 build 5120, the one the library knows.
+terminal_sha=d96b032b4b1fecdbd28ce067a08ba173a5d6bc1cfa4d20dd1574c0e04a132ada
+log() { logger -t qwerty2perkins "$*" 2>/dev/null || :; }
+
+case "$1" in
+    start)
+        [ -f /usr/lib/bread-boot/allowed.sh ] && [ ! -L /usr/lib/bread-boot/allowed.sh ] || exit 0
+        . /usr/lib/bread-boot/allowed.sh
+        bread_boot_allowed || { log 'firmware activation absent; stock terminal'; exit 0; }
+        [ -f "$lib" ] || { log 'library missing; stock terminal'; exit 0; }
+        model=$(/usr/sbin/readEeprom -m 2>/dev/null)
+        [ "$model" = _APHQT40 ] || { log "model ${model:-unknown} is not a Mantis Q40; stock terminal"; exit 0; }
+        if [ -f "$run/wrapper" ] && cmp -s "$target" "$run/wrapper"; then exit 0; fi
+        got=$(sha256sum "$target" 2>/dev/null | cut -d' ' -f1)
+        [ "$got" = "$terminal_sha" ] || { log "terminal ${got:-missing} is not a known build; stock terminal"; exit 0; }
+        mkdir -p "$run" && chmod 755 "$run" || exit 0
+        # Every relocation must resolve before the terminal depends on the library.
+        # The firmware's Bash is dynamically linked; BusyBox may not be.
+        loader_log=$(mktemp "$run/loader.XXXXXX") || exit 0
+        if ! LD_BIND_NOW=1 LD_PRELOAD="$lib" /bin/bash -c ':' 2>"$loader_log" || [ -s "$loader_log" ]; then
+            rm -f "$loader_log"
+            log 'library cannot load on this firmware; stock terminal'
+            exit 0
+        fi
+        rm -f "$loader_log"
+        cp -p "$target" "$run/terminal.new" && cmp -s "$target" "$run/terminal.new" \
+            && mv -f "$run/terminal.new" "$run/terminal" \
+            || { rm -f "$run/terminal.new"; log "cannot copy $target; stock terminal"; exit 0; }
+        printf '#!/bin/sh\nLD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}%s"\nexport LD_PRELOAD\nexec %s "$@"\n' \
+            "$lib" "$run/terminal" >"$run/wrapper"
+        chmod 755 "$run/wrapper"
+        mount --bind "$run/wrapper" "$target" || log "cannot bind $target; stock terminal"
+        ;;
+    stop)
+        if [ -f "$run/wrapper" ] && cmp -s "$target" "$run/wrapper"; then
+            umount "$target" 2>/dev/null || :
+        fi
+        ;;
+esac
+exit 0

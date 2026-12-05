@@ -1,0 +1,4 @@
+#!/bin/sh
+# QWERTY2Perkins: managed startup dispatcher.
+[ -f /opt/lib/qwerty2perkins/boot-hook ] || exit 0
+exec /bin/sh /opt/lib/qwerty2perkins/boot-hook "$@"

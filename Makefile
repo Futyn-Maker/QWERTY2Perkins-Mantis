@@ -3,6 +3,7 @@ CROSS = arm-linux-gnueabihf-
 CC = $(CROSS)gcc
 READELF = $(CROSS)readelf
 HOSTCC = cc
+BREADPKG = breadpkg
 BUILD = build
 
 ARMFLAGS = -mcpu=cortex-a5 -mfpu=vfpv3-d16 -mfloat-abi=hard -fno-tree-vectorize \
@@ -18,7 +19,7 @@ EXPORT = _ZN9Container5onKeyERKN4Keys5EventE
 NEEDED = libc.so.6 libdl.so.2 libgcc_s.so.1
 VERSIONS = GLIBC_2.26 GCC_3.5
 
-.PHONY: all test clean
+.PHONY: all test package clean
 .DELETE_ON_ERROR:
 
 all: $(LIBRARY)
@@ -55,5 +56,8 @@ test: $(BUILD)/test-keys $(BUILD)/test-sha256
 	$(BUILD)/test-keys
 	$(BUILD)/test-sha256
 
+package:
+	BREADPKG_TARGETS=package/targets.json $(BREADPKG) build package
+
 clean:
-	rm -rf $(BUILD)
+	rm -rf $(BUILD) package/dist
