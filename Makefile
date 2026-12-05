@@ -15,7 +15,7 @@ LDFLAGS = -shared -Wl,-z,defs -Wl,-z,now -Wl,-z,relro
 LIBRARY = $(BUILD)/qwerty2perkins.so
 SOURCES = src/qwerty2perkins.c src/keys.c src/sha256.c
 HEADERS = src/keys.h src/sha256.h src/terminal.h
-EXPORT = _ZN9Container5onKeyERKN4Keys5EventE
+EXPORTS = _ZN9Container5onKeyERKN4Keys5EventE poll
 NEEDED = libc.so.6 libdl.so.2 libgcc_s.so.1
 VERSIONS = GLIBC_2.26 GCC_3.5
 
@@ -30,7 +30,7 @@ $(BUILD)/imports/libdl.so.2: compat/libdl.c compat/libdl.map
 	    -Wl,--version-script=compat/libdl.map $< -o $@
 
 # The library may need only libraries the reader has, at versions it has, and may only
-# replace Container::onKey.
+# replace Container::onKey and poll.
 $(LIBRARY): $(SOURCES) $(HEADERS) $(BUILD)/imports/libdl.so.2
 	$(CC) $(CFLAGS) $(ARMFLAGS) $(LIBFLAGS) $(SOURCES) -o $@ $(LDFLAGS) \
 	    -L$(BUILD)/imports -Wl,--no-as-needed -l:libdl.so.2 -Wl,--as-needed
@@ -41,8 +41,8 @@ $(LIBRARY): $(SOURCES) $(HEADERS) $(BUILD)/imports/libdl.so.2
 	    newest=$$(printf '%s\n' $$version $$limit | sort -V | tail -n 1); \
 	    if [ -z "$$limit" ] || [ "$$newest" != "$$limit" ]; then echo "$@ needs $$version" >&2; exit 1; fi; \
 	done
-	@exports=$$($(READELF) -W --dyn-syms $@ | awk '$$5 == "GLOBAL" && $$7 != "UND" { print $$8 }'); \
-	if [ "$$exports" != $(EXPORT) ]; then echo "$@ exports" $$exports >&2; exit 1; fi
+	@exports=$$($(READELF) -W --dyn-syms $@ | awk '$$5 == "GLOBAL" && $$7 != "UND" { print $$8 }' | LC_ALL=C sort | tr '\n' ' '); \
+	if [ "$$exports" != "$(sort $(EXPORTS)) " ]; then echo "$@ exports $$exports" >&2; exit 1; fi
 
 $(BUILD)/test-keys: tests/test_keys.c src/keys.c src/keys.h
 	@mkdir -p $(@D)

@@ -23,6 +23,14 @@
 /* The vtable of the screen that Fn+F3 opens over a braille display mode screen. */
 #define LOCAL_COMMAND_VTABLE 0x403fcu
 
+/* UsbHidProtocol's input thread waits up to 100 ms at a time for the computer's braille output,
+ * holding the mutex that the braille key reports need too. These are the return addresses of its
+ * poll() calls (Thumb): on /dev/hidg1 for standard HID braille, on /dev/hidg0 for HumanWare's
+ * protocol. At both, r11 holds the address of that mutex. */
+#define USB_INPUT_POLL_STANDARD 0x31981u
+#define USB_INPUT_POLL_HUMANWARE 0x31abbu
+#define USB_INPUT_POLL_TIMEOUT 100
+
 /* Members of Container and BaseApp. */
 #define CONTAINER_PARENT 0x40
 #define CONTAINER_APP 0x44

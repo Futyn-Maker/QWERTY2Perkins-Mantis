@@ -5,12 +5,15 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
+#include <poll.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <syslog.h>
 #include <unistd.h>
 
@@ -62,6 +65,14 @@ struct combination {
     _Alignas(8) unsigned char bytes[64];
 };
 
+/* The start of glibc's pthread_mutex_t. */
+struct glibc_mutex {
+    int lock;
+    unsigned count;
+    int owner;
+    int kind;
+};
+
 typedef int (*on_key_fn)(void *container, const struct key_event *event);
 typedef void (*combination_fn)(struct combination *combination, const struct key_event *event);
 typedef void (*combination_end_fn)(struct combination *combination);
@@ -73,6 +84,7 @@ typedef void (*release_fn)(void *control);
 /* BaseApp::showMessage(std::shared_ptr<Label>, FeedbackType, MessageRefresh, bool, bool) */
 typedef void (*show_message_fn)(void *app, struct shared_ptr *label, int feedback, int refresh, int, int);
 typedef void (*leave_bypass_fn)(void *container, int announce);
+typedef int (*poll_fn)(struct pollfd *fds, nfds_t count, int timeout);
 
 static on_key_fn real_on_key;
 static combination_fn make_combination;
@@ -237,7 +249,7 @@ static int on_command(void *container, const struct key_event *event)
     if (!app || !is_braille_display_mode(display) || !switches_keyboard(app, event))
         return real_on_key(container, event);
 
-    braille = !braille;
+    __atomic_store_n(&braille, !braille, __ATOMIC_RELAXED);
     save_mode();
     show_message(app, braille ? MESSAGE_BRAILLE : MESSAGE_QWERTY);
     ((leave_bypass_fn)LEAVE_BYPASS)(display, 0);
@@ -279,6 +291,40 @@ int on_key(void *container, const struct key_event *event)
     }
     return real_on_key(container, event);
 }
+
+/* poll() in the terminal. In braille keyboard mode, the USB input thread waits for the computer
+ * without holding the mutex that the braille key reports need, so the dots go out at once instead
+ * of when its wait ends. It holds the mutex again before it reads what came. */
+__attribute__((used, target("thumb"))) int input_poll(struct pollfd *fds, nfds_t count, int timeout,
+                                                       struct glibc_mutex *mutex)
+{
+    static poll_fn real_poll;
+    void *caller = __builtin_return_address(0);
+    if (!real_poll)
+        real_poll = (poll_fn)old_dlsym(RTLD_NEXT, "poll");
+    if (!__atomic_load_n(&braille, __ATOMIC_RELAXED) ||
+        (caller != (void *)USB_INPUT_POLL_STANDARD && caller != (void *)USB_INPUT_POLL_HUMANWARE) || count != 1 ||
+        timeout != USB_INPUT_POLL_TIMEOUT || fds[0].events != (POLLIN | POLLERR | POLLHUP) || !mutex ||
+        mutex->kind != 0 || mutex->count != 0 || mutex->owner != (int)syscall(SYS_gettid))
+        return real_poll(fds, count, timeout);
+    pthread_mutex_unlock((pthread_mutex_t *)mutex);
+    int ready = real_poll(fds, count, timeout);
+    pthread_mutex_lock((pthread_mutex_t *)mutex);
+    return ready;
+}
+
+/* The poll() that the terminal calls: hands r11 on to input_poll(). */
+__asm__(".syntax unified\n"
+        ".text\n"
+        ".p2align 2\n"
+        ".global poll\n"
+        ".type poll, %function\n"
+        ".thumb\n"
+        ".thumb_func\n"
+        "poll:\n"
+        "    mov r3, r11\n"
+        "    b.w input_poll\n"
+        ".size poll, .-poll\n");
 
 __attribute__((constructor)) static void start(void)
 {
