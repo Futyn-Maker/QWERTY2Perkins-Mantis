@@ -10,8 +10,8 @@ The Mantis already has a braille keyboard mode for its own apps, which F12 turns
 QWERTY2Perkins adds one to the terminal with its own switch. Turning one on leaves the other as
 it is.
 
-QWERTY2Perkins works on the Mantis Q40 with Braille Reader 2.6.0 build 5120. The Mantis must be
-able to install packages from the Openbread feeds.
+QWERTY2Perkins works on the Mantis Q40. The Mantis must be able to install packages from the
+Openbread feeds.
 
 ## Install
 

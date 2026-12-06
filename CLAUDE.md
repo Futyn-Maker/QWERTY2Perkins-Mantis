@@ -4,12 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-QWERTY2Perkins is an LD_PRELOAD library for the terminal app of the APH Mantis Q40 running Braille
-Reader 2.6.0 build 5120. In braille display mode (the Mantis as a USB or Bluetooth braille display
-for a computer, phone or tablet), Fn+F3 then F12 switches the Mantis keyboard between the standard
-keyboard and a braille keyboard whose home row sends braille dots, like the braille keys of a
-Brailliant. It ships as a breadpkg package for the Openbread feeds. There are no menus or settings:
-the key sequence and two firmware messages are the whole interface.
+QWERTY2Perkins is an LD_PRELOAD library for the terminal app of the APH Mantis Q40. In braille
+display mode (the Mantis as a USB or Bluetooth braille display for a computer, phone or tablet),
+Fn+F3 then F12 switches the Mantis keyboard between the standard keyboard and a braille keyboard
+whose home row sends braille dots, like the braille keys of a Brailliant. It ships as a breadpkg
+package for the Openbread feeds. There are no menus or settings: the key sequence and two firmware
+messages are the whole interface.
 
 ## Commands
 
@@ -135,9 +135,12 @@ such lock.
 ### Firmware constants
 
 `src/terminal.h` holds every address, offset, vtable, symbol and string the library relies on, all
-for the one pinned terminal build; code addresses are Thumb (odd). The boot hook repeats the
-terminal's SHA-256 (`terminal_sha`). Supporting another firmware build means re-deriving everything
-in `terminal.h` and updating both pins.
+for one terminal build, that of Braille Reader 2.6.0 build 5120; code addresses are Thumb (odd).
+The boot hook repeats the terminal's SHA-256 (`terminal_sha`). With any other terminal the boot hook
+and the library stay off, so the package is installable on every Mantis firmware, and a firmware
+update that changes the terminal needs a new package version: re-derive everything in `terminal.h`
+and update both pins. The terminal embeds its version in source paths (`BrailleReader_2_6_0`), so
+every new firmware version changes it; a new build of the same version may not.
 
 Firmware behavior to know when debugging:
 
@@ -178,10 +181,12 @@ How the build stays inside them:
   on upgrade, and appends the reboot marking, so they must not `exit` early. `postrm` deletes
   `/opt/var/lib/qwerty2perkins` on remove or purge, so a forced reinstall resets the mode.
   `reboot-required: true`: installing and removing take effect after a restart.
-- Targeting: `policy: mantis` with target `mantis-2.6.0` (`_APHQT40`, `Braille_Reader`,
-  `2.6.0_build5120`). breadpkg refuses targets wider than the policy, so Openbread's any-model
-  `braille-reader-2.6.0` can't be used. `package/targets.json` is Openbread's `targets.json` plus
-  that target, until Openbread has it.
+- Targeting: `policy: mantis` with target `mantis` (`_APHQT40` running `Braille_Reader`, any
+  version). The package doesn't pin a firmware build; the runtime pins do. Targets must lie within
+  the policy, so Openbread's `all` and any-model `braille-reader-2.6.0` can't be used.
+  `package/targets.json` is a copy of Openbread's `targets.json` for local builds; keep it in sync.
+- On the reader, `bread-target` (package `bread-feeds`) picks the feeds from a target table built
+  into it from `targets.json`. A new target reaches readers only with a new `bread-feeds` version.
 - Versions follow Openbread: the repository tags `vX.Y.Z`, and the package version is `X.Y.Z-N`,
   with N raised for recipe-only changes. Openbread's own recipe fetches the tag's GitHub tarball
   pinned by sha256, so a tag is never moved or deleted once used.

@@ -9,10 +9,10 @@ package:
   license: MIT
   url: https://github.com/Futyn-Maker/QWERTY2Perkins-Mantis
   reboot-required: true
-  # The terminal's keyboard is the Mantis Q40's, and the library knows only the terminal
-  # of Braille Reader 2.6.0 build 5120.
+  # The keyboard it changes is the Mantis Q40's. With a terminal build the library doesn't
+  # know, the library and the boot hook stay off.
   policy: mantis
-  targets: [mantis-2.6.0]
+  targets: [mantis]
 
 pipeline:
   # The Makefile cross-compiles the preload library and checks what it imports.
